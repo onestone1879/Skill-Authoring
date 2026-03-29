@@ -18,7 +18,7 @@ echo "Target: $SKILL_FILE"
 echo ""
 
 # ── Extract frontmatter ──────────────────────────────
-FM=$(sed -n '/^---$/,/^---$/p' "$SKILL_FILE" | sed '1d;$d')
+FM=$(sed -n '1 { /^---$/!q; }; 1,/^---$/p' "$SKILL_FILE" | sed '1d;$d')
 if [ -z "$FM" ]; then
   echo "FAIL: No YAML frontmatter found." >&2
   exit 1
