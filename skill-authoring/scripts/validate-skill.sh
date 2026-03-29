@@ -109,7 +109,7 @@ fi
 
 # ── Check 3: Weak constraint words ────────────────────
 
-CLEANED=$(cat "$SKILL_FILE" | strip_code_blocks)
+CLEANED=$(strip_code_blocks < "$SKILL_FILE")
 # Exclude lines that define prohibited words or show bad examples
 CLEANED=$(echo "$CLEANED" | grep -v 'PROHIBITED' | grep -v '❌' || true)
 
@@ -133,13 +133,13 @@ REF_DIR="$SKILL_DIR/references"
 NESTED_ERRORS=0
 if [ -d "$REF_DIR" ]; then
   # Find references linked from SKILL.md
-  REFS=$(cat "$SKILL_FILE" | strip_code_blocks | grep -oE 'references/[0-9]+\.[a-zA-Z0-9_-]+\.md' | sort -u || true)
+  REFS=$(strip_code_blocks < "$SKILL_FILE" | grep -oE 'references/[0-9]+\.[a-zA-Z0-9_-]+\.md' | sort -u || true)
 
   for REF in $REFS; do
     REF_PATH="$SKILL_DIR/$REF"
     if [ -f "$REF_PATH" ]; then
       # Check if this referenced file itself references another file
-      NESTED=$(cat "$REF_PATH" | strip_code_blocks | grep -oE 'references/[0-9]+\.[a-zA-Z0-9_-]+\.md' | head -5 || true)
+      NESTED=$(strip_code_blocks < "$REF_PATH" | grep -oE 'references/[0-9]+\.[a-zA-Z0-9_-]+\.md' | head -5 || true)
       if [ -n "$NESTED" ]; then
         warn "Nested References" "$REF contains nested references — potential A→B→C chain"
         NESTED_ERRORS=$((NESTED_ERRORS + 1))
@@ -154,7 +154,7 @@ fi
 
 # ── Check 5: Reference jumps ──────────────────────────
 
-REF_JUMP_COUNT=$(cat "$SKILL_FILE" | strip_code_blocks | grep -c 'references/' || true)
+REF_JUMP_COUNT=$(strip_code_blocks < "$SKILL_FILE" | grep -c 'references/' || true)
 REF_JUMP_COUNT=${REF_JUMP_COUNT:-0}
 if [ "$REF_JUMP_COUNT" -gt 5 ]; then
   warn "Reference Jumps" "$REF_JUMP_COUNT reference jumps found (SHOULD <= 5)"
@@ -165,7 +165,7 @@ fi
 # ── Check 6: Constraint keyword count ─────────────────
 
 # Strip code blocks, gate blocks, and caution blocks for counting
-CONSTRAINT_TEXT=$(cat "$SKILL_FILE" | strip_code_blocks \
+CONSTRAINT_TEXT=$(strip_code_blocks < "$SKILL_FILE" \
   | sed '/<gate>/,/<\/gate>/d' \
   | sed '/<caution>/,/<\/caution>/d')
 
@@ -229,7 +229,7 @@ MISPLACED_ERRORS=0
 if [ -d "$REF_DIR" ]; then
   for f in "$REF_DIR"/*.md; do
     [ -f "$f" ] || continue
-    REF_CLEANED=$(cat "$f" | strip_code_blocks)
+    REF_CLEANED=$(strip_code_blocks < "$f")
     HAS_GATE=$(echo "$REF_CLEANED" | grep -c '<gate>' || true)
     HAS_ECHOING=$(echo "$REF_CLEANED" | grep -c 'Current execution: Stage' || true)
     if [ "$HAS_GATE" -gt 0 ] || [ "$HAS_ECHOING" -gt 0 ]; then
