@@ -227,16 +227,20 @@ fi
 
 MISPLACED_ERRORS=0
 if [ -d "$REF_DIR" ]; then
-  for f in "$REF_DIR"/*.md; do
-    [ -f "$f" ] || continue
-    REF_CLEANED=$(strip_code_blocks < "$f")
-    HAS_GATE=$(echo "$REF_CLEANED" | grep -c '<gate>' || true)
-    HAS_ECHOING=$(echo "$REF_CLEANED" | grep -c 'Current execution: Stage' || true)
-    if [ "$HAS_GATE" -gt 0 ] || [ "$HAS_ECHOING" -gt 0 ]; then
-      warn "Misplaced Workflows" "$(basename "$f") in references/ contains stage patterns (gate=$HAS_GATE, echoing=$HAS_ECHOING) — may belong in workflows/"
-      MISPLACED_ERRORS=$((MISPLACED_ERRORS + 1))
-    fi
-  done
+  # Pre-filter files to avoid processing every file (performance optimization)
+  CANDIDATES=$(grep -lE '<gate>|Current execution: Stage' "$REF_DIR"/*.md 2>/dev/null || true)
+  if [ -n "$CANDIDATES" ]; then
+    while IFS= read -r f; do
+      [ -f "$f" ] || continue
+      REF_CLEANED=$(strip_code_blocks < "$f")
+      HAS_GATE=$(echo "$REF_CLEANED" | grep -c '<gate>' || true)
+      HAS_ECHOING=$(echo "$REF_CLEANED" | grep -c 'Current execution: Stage' || true)
+      if [ "$HAS_GATE" -gt 0 ] || [ "$HAS_ECHOING" -gt 0 ]; then
+        warn "Misplaced Workflows" "$(basename "$f") in references/ contains stage patterns (gate=$HAS_GATE, echoing=$HAS_ECHOING) — may belong in workflows/"
+        MISPLACED_ERRORS=$((MISPLACED_ERRORS + 1))
+      fi
+    done <<< "$CANDIDATES"
+  fi
 fi
 
 if [ "$MISPLACED_ERRORS" -eq 0 ]; then
