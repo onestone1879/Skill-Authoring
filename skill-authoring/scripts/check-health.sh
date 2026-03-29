@@ -63,12 +63,11 @@ date_days_ago() {
   fi
 }
 
-CUTOFF_DATE=$(date_days_ago $RETENTION_DAYS)
-
 # ── Analyze a single skill ──────────────────────────────
 
 analyze_skill() {
   local skill_dir="$1"
+  local cutoff_date="$2"
   local skill_name
   skill_name=$(basename "$skill_dir")
   local history_file="$skill_dir/state/history.jsonl"
@@ -91,7 +90,7 @@ analyze_skill() {
     ts=$(echo "$line" | grep -oE '"timestamp"[[:space:]]*:[[:space:]]*"[^"]*"' | sed 's/.*"timestamp"[[:space:]]*:[[:space:]]*"//;s/"//' || echo "")
 
     # Skip entries older than retention cutoff
-    if [ -n "$ts" ] && [ "$ts" \< "$CUTOFF_DATE" ]; then
+    if [ -n "$ts" ] && [ "$ts" \< "$cutoff_date" ]; then
       continue
     fi
 
@@ -191,45 +190,54 @@ print_report() {
 
 # ── Main ─────────────────────────────────────────────────
 
-if [ $# -lt 1 ]; then
-  echo "Usage:" >&2
-  echo "  bash check-health.sh <skill-directory>" >&2
-  echo "  bash check-health.sh --all <skills-root>" >&2
-  exit 1
-fi
-
-RESULTS=""
-
-if [ "$1" = "--all" ]; then
-  if [ $# -lt 2 ]; then
-    echo "ERROR: --all requires a skills root directory" >&2
-    exit 1
-  fi
-  ROOT="$2"
-  if [ ! -d "$ROOT" ]; then
-    echo "ERROR: Directory not found: $ROOT" >&2
+main() {
+  if [ $# -lt 1 ]; then
+    echo "Usage:" >&2
+    echo "  bash check-health.sh <skill-directory>" >&2
+    echo "  bash check-health.sh --all <skills-root>" >&2
     exit 1
   fi
 
-  for skill_md in "$ROOT"/*/SKILL.md; do
-    [ -f "$skill_md" ] || continue
-    skill_dir=$(dirname "$skill_md")
-    RESULTS="${RESULTS}$(analyze_skill "$skill_dir")
+  local cutoff_date
+  cutoff_date=$(date_days_ago "$RETENTION_DAYS")
+  local results=""
+
+  if [ "$1" = "--all" ]; then
+    if [ $# -lt 2 ]; then
+      echo "ERROR: --all requires a skills root directory" >&2
+      exit 1
+    fi
+    local root="$2"
+    if [ ! -d "$root" ]; then
+      echo "ERROR: Directory not found: $root" >&2
+      exit 1
+    fi
+
+    local skill_md
+    for skill_md in "$root"/*/SKILL.md; do
+      [ -f "$skill_md" ] || continue
+      local skill_dir
+      skill_dir=$(dirname "$skill_md")
+      results="${results}$(analyze_skill "$skill_dir" "$cutoff_date")
 "
-  done
+    done
 
-  if [ -z "$RESULTS" ]; then
-    echo "No skills found in $ROOT" >&2
-    exit 2
+    if [ -z "$results" ]; then
+      echo "No skills found in $root" >&2
+      exit 2
+    fi
+  else
+    local skill_path="$1"
+    if [ ! -d "$skill_path" ]; then
+      echo "ERROR: Directory not found: $skill_path" >&2
+      exit 1
+    fi
+    results=$(analyze_skill "$skill_path" "$cutoff_date")
   fi
-else
-  SKILL_PATH="$1"
-  if [ ! -d "$SKILL_PATH" ]; then
-    echo "ERROR: Directory not found: $SKILL_PATH" >&2
-    exit 1
-  fi
-  RESULTS=$(analyze_skill "$SKILL_PATH")
+
+  echo "$results" | print_report
+}
+
+if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+  main "$@"
 fi
-
-echo "$RESULTS" | print_report
-exit $?
